@@ -20,34 +20,29 @@ pub struct NcaInfo {
 }
 
 impl NstoolRunner {
-    /// Locate the bundled `nstool` binary across AppImage, macOS bundle, dev tree, or PATH.
+    /// Locate the bundled `nstool` binary across AppImage, macOS bundle, Windows, dev tree, or PATH.
     pub fn locate() -> Result<Self, String> {
         let target_triple = current_target_triple();
+        let exe_ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
+        let plain_name = format!("nstool{exe_ext}");
+        let triple_name = format!("nstool-{target_triple}{exe_ext}");
         let mut candidates: Vec<PathBuf> = Vec::new();
 
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
-                // Bundled sidecar (AppImage / macOS .app / release build)
-                candidates.push(dir.join("nstool"));
-                candidates.push(dir.join(format!("nstool-{target_triple}")));
+                // Bundled sidecar (AppImage / macOS .app / Windows installer / release build)
+                candidates.push(dir.join(&plain_name));
+                candidates.push(dir.join(&triple_name));
                 // Cargo dev/test executable lives under src-tauri/target/<profile>/...
                 for ancestor in dir.ancestors().take(4) {
-                    candidates.push(
-                        ancestor
-                            .join("binaries")
-                            .join(format!("nstool-{target_triple}")),
-                    );
+                    candidates.push(ancestor.join("binaries").join(&triple_name));
                 }
             }
         }
 
         if let Ok(cwd) = std::env::current_dir() {
-            candidates.push(
-                cwd.join("src-tauri")
-                    .join("binaries")
-                    .join(format!("nstool-{target_triple}")),
-            );
-            candidates.push(cwd.join("binaries").join(format!("nstool-{target_triple}")));
+            candidates.push(cwd.join("src-tauri").join("binaries").join(&triple_name));
+            candidates.push(cwd.join("binaries").join(&triple_name));
         }
 
         for path in candidates {
@@ -57,9 +52,19 @@ impl NstoolRunner {
         }
 
         // Last resort: check PATH
-        if let Ok(output) = std::process::Command::new("which").arg("nstool").output() {
+        let locator = if cfg!(target_os = "windows") {
+            "where"
+        } else {
+            "which"
+        };
+        if let Ok(output) = std::process::Command::new(locator).arg("nstool").output() {
             if output.status.success() {
-                let p = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+                let p = String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned();
                 if !p.is_empty() {
                     return Ok(Self {
                         binary_path: PathBuf::from(p),
@@ -74,8 +79,11 @@ impl NstoolRunner {
     }
 
     pub async fn version_string(&self) -> Result<String, String> {
-        let out = Command::new(&self.binary_path)
-            .arg("--help")
+        let mut cmd = Command::new(&self.binary_path);
+        cmd.arg("--help");
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let out = cmd
             .output()
             .await
             .map_err(|e| format!("Error ejecutando nstool: {e}"))?;
@@ -99,10 +107,13 @@ impl NstoolRunner {
     where
         F: FnMut(String),
     {
-        let mut child = Command::new(&self.binary_path)
-            .args(args)
+        let mut cmd = Command::new(&self.binary_path);
+        cmd.args(args)
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("No se pudo lanzar nstool: {e}"))?;
 

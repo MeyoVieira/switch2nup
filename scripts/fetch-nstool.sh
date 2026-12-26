@@ -2,12 +2,14 @@
 set -euo pipefail
 
 # Downloads the official jakcron/nstool release binary and places it where
-# Tauri's externalBin expects it: src-tauri/binaries/nstool-<target-triple>
+# Tauri's externalBin expects it: src-tauri/binaries/nstool-<target-triple>[.exe]
 #
 # Usage:
-#   ./scripts/fetch-nstool.sh                      # auto-detect host target
+#   ./scripts/fetch-nstool.sh                            # auto-detect host target
 #   ./scripts/fetch-nstool.sh x86_64-unknown-linux-gnu
+#   ./scripts/fetch-nstool.sh x86_64-pc-windows-msvc
 #   ./scripts/fetch-nstool.sh aarch64-apple-darwin
+#   ./scripts/fetch-nstool.sh x86_64-apple-darwin
 
 NSTOOL_VERSION="${NSTOOL_VERSION:-v1.9.2}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,9 +21,10 @@ if [ -z "$TARGET" ]; then
   OS="$(uname -s)"
   ARCH="$(uname -m)"
   case "${OS}-${ARCH}" in
-    Linux-x86_64)   TARGET="x86_64-unknown-linux-gnu" ;;
-    Darwin-arm64)   TARGET="aarch64-apple-darwin" ;;
-    Darwin-x86_64)  TARGET="x86_64-apple-darwin" ;;
+    Linux-x86_64)               TARGET="x86_64-unknown-linux-gnu" ;;
+    Darwin-arm64)               TARGET="aarch64-apple-darwin" ;;
+    Darwin-x86_64)              TARGET="x86_64-apple-darwin" ;;
+    MINGW*-x86_64|MSYS*-x86_64) TARGET="x86_64-pc-windows-msvc" ;;
     *)
       echo "Unsupported host platform: ${OS}-${ARCH}" >&2
       exit 1
@@ -34,6 +37,11 @@ case "$TARGET" in
     ASSET="nstool-${NSTOOL_VERSION}-ubuntu_x86_64.zip"
     BIN_NAME="nstool"
     OUT_NAME="nstool-x86_64-unknown-linux-gnu"
+    ;;
+  x86_64-pc-windows-msvc)
+    ASSET="nstool-${NSTOOL_VERSION}-win_x64.zip"
+    BIN_NAME="nstool.exe"
+    OUT_NAME="nstool-x86_64-pc-windows-msvc.exe"
     ;;
   aarch64-apple-darwin)
     ASSET="nstool-${NSTOOL_VERSION}-macos_arm64.zip"
@@ -52,7 +60,7 @@ case "$TARGET" in
 esac
 
 OUT_PATH="$BIN_DIR/$OUT_NAME"
-if [ -x "$OUT_PATH" ] && [ "${FORCE_DOWNLOAD:-0}" != "1" ]; then
+if [ -f "$OUT_PATH" ] && [ "${FORCE_DOWNLOAD:-0}" != "1" ]; then
   echo "nstool already present at $OUT_PATH"
   exit 0
 fi
@@ -63,7 +71,11 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "Downloading $URL ..."
 curl -fsSL "$URL" -o "$TMP_DIR/nstool.zip"
-unzip -q "$TMP_DIR/nstool.zip" -d "$TMP_DIR/extracted"
+if command -v unzip >/dev/null 2>&1; then
+  unzip -q "$TMP_DIR/nstool.zip" -d "$TMP_DIR/extracted"
+else
+  powershell.exe -NoProfile -Command "Expand-Archive -Path '$TMP_DIR/nstool.zip' -DestinationPath '$TMP_DIR/extracted' -Force"
+fi
 
 FOUND="$(find "$TMP_DIR/extracted" -type f -name "$BIN_NAME" | head -n 1)"
 if [ -z "$FOUND" ]; then
@@ -72,5 +84,5 @@ if [ -z "$FOUND" ]; then
 fi
 
 cp "$FOUND" "$OUT_PATH"
-chmod +x "$OUT_PATH"
+chmod +x "$OUT_PATH" 2>/dev/null || true
 echo "Installed $OUT_PATH"

@@ -1,6 +1,6 @@
 [package]
 name = "switch2nup"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert Nintendo Switch NSP/XCI (Base + Update + DLC) into NUP format"
 authors = ["Switch2NUP Contributors"]
 edition = "2021"
