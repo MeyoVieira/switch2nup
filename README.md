@@ -81,3 +81,9 @@ Al subir un tag con formato `v*` (por ejemplo `v0.2.0`), GitHub Actions compila 
 git tag -a v0.2.0 -m "Switch2NUP v0.2.0"
 git push origin v0.2.0
 ```
+
+---
+
+## Roadmap y futuros formatos
+
+Consulta [ROADMAP.md](./ROADMAP.md) para ver la lista de futuras conversiones planificadas para otras consolas y formatos de ROMs (`.nsz`/`.xcz`, `.chd`, `.rvz`, `.wua`, `.z3ds`, `.xiso`/GOD, conversión por lotes y verificación No-Intro/Redump).
