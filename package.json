@@ -1,7 +1,7 @@
 {
   "name": "switch2nup",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Convert Nintendo Switch NSP/XCI (Base + Update + DLC) into NUP format",
   "type": "module",
   "scripts": {
