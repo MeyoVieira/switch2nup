@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion } from "motion/react";
@@ -20,6 +22,7 @@ import {
   Layers,
   PackagePlus,
   Plus,
+  RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -33,6 +36,10 @@ import {
 import { PipelineStepper } from "./components/PipelineStepper";
 import { SpotlightCard } from "./components/SpotlightCard";
 import { RingSpinner } from "./components/SvgSpinners";
+import {
+  UpdateBanner,
+  type AvailableUpdateInfo,
+} from "./components/UpdateBanner";
 import { VerifyModal, type VerifyModalState } from "./components/VerifyModal";
 import type {
   AppBootstrapState,
@@ -80,6 +87,12 @@ export function App() {
   const [result, setResult] = useState<ConversionResult | null>(null);
   const [verifyModal, setVerifyModal] = useState<VerifyModalState | null>(null);
 
+  const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<AvailableUpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+
   const [updatesListRef] = useAutoAnimate({ duration: 200 });
   const [dlcsListRef] = useAutoAnimate({ duration: 200 });
   const logEndRef = useRef<HTMLDivElement>(null);
@@ -105,6 +118,75 @@ export function App() {
         setError(`Error inicializando backend: ${String(err)}`);
       });
   }, []);
+
+  const checkForAppUpdates = useCallback(async (silent: boolean) => {
+    setCheckingUpdate(true);
+    try {
+      const update = await check();
+      if (update) {
+        setPendingUpdate(update);
+        setUpdateInfo({
+          version: update.version,
+          currentVersion: update.currentVersion,
+          notes: update.body ?? null,
+        });
+        if (!silent) {
+          toast.success(`Nueva versión v${update.version} disponible`);
+        }
+      } else if (!silent) {
+        toast.info("Switch2NUP ya está actualizado");
+      }
+    } catch (err) {
+      if (!silent) {
+        toast.error("No se pudo comprobar actualizaciones", {
+          description: String(err),
+        });
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  // Silent update check 2s after app launch
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkForAppUpdates(true);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [checkForAppUpdates]);
+
+  const handleInstallUpdate = async () => {
+    if (!pendingUpdate || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateProgress(0);
+    let totalBytes = 0;
+    let downloadedBytes = 0;
+
+    try {
+      await pendingUpdate.downloadAndInstall((event) => {
+        if (event.event === "Started") {
+          totalBytes = event.data.contentLength ?? 0;
+        } else if (event.event === "Progress") {
+          downloadedBytes += event.data.chunkLength;
+          if (totalBytes > 0) {
+            setUpdateProgress(Math.min(99, (downloadedBytes / totalBytes) * 100));
+          }
+        } else if (event.event === "Finished") {
+          setUpdateProgress(100);
+        }
+      });
+      toast.success("Actualización instalada", {
+        description: "Reiniciando Switch2NUP...",
+      });
+      await relaunch();
+    } catch (err) {
+      toast.error("No se pudo instalar la actualización", {
+        description: String(err),
+      });
+      setInstallingUpdate(false);
+      setUpdateProgress(null);
+    }
+  };
 
   // Listen to conversion progress and logs from Rust backend
   useEffect(() => {
@@ -530,6 +612,19 @@ export function App() {
             Verificar .nup
           </motion.button>
 
+          {/* Check for updates button */}
+          <motion.button
+            whileTap={{ scale: 0.94 }}
+            onClick={() => checkForAppUpdates(false)}
+            disabled={isConverting || checkingUpdate || installingUpdate}
+            title="Buscar actualizaciones"
+            className="w-9 h-9 rounded-full bg-white border border-black/[0.06] text-[#6E6E73] hover:text-[#141416] hover:bg-[#FAFAFA] shadow-[0_2px_8px_rgba(0,0,0,0.04)] flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${checkingUpdate ? "animate-spin text-[#9E1B24]" : ""}`}
+            />
+          </motion.button>
+
           {/* Signature Crimson Circular + Button */}
           <motion.button
             whileHover={{ scale: 1.05 }}
@@ -546,6 +641,15 @@ export function App() {
 
       {/* Main Bento Workspace */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-6 py-3 space-y-4">
+        {/* Auto-Update Available Banner */}
+        <UpdateBanner
+          update={updateInfo}
+          installing={installingUpdate}
+          downloadPercent={updateProgress}
+          onInstall={handleInstallUpdate}
+          onDismiss={() => setUpdateInfo(null)}
+        />
+
         {/* Missing nstool warning */}
         <AnimatePresence>
           {bootstrap && !bootstrap.nstool_available && (

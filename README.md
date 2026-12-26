@@ -14,6 +14,7 @@ Aplicación de escritorio moderna (Rust + Tauri v2) para convertir juegos de Nin
   - Incluye metadatos TLV (NPDM, NACP, título, publisher, versión, iconos y Build ID).
   - **Verificador integrado** (TOC SHA-256 + verificación completa de contenidos).
 - **Multiplataforma**: instaladores listos en **GitHub Releases** para **Linux**, **Windows** y **macOS**.
+- **Auto-actualización integrada**: revisa automáticamente nuevas versiones firmadas (`latest.json`) en GitHub Releases y actualiza con 1 clic dentro de la app.
 
 ---
 

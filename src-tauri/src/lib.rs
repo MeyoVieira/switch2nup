@@ -250,6 +250,8 @@ async fn verify_nup_file(path: String, deep: bool) -> Result<NupVerifyReport, St
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppRuntime::default())
         .invoke_handler(tauri::generate_handler![
             get_bootstrap_state,

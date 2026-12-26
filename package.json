@@ -1,7 +1,7 @@
 {
   "name": "switch2nup",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Convert Nintendo Switch NSP/XCI (Base + Update + DLC) into NUP format",
   "type": "module",
   "scripts": {
@@ -15,6 +15,8 @@
     "@number-flow/react": "^0.6.2",
     "@tauri-apps/api": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.2.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "canvas-confetti": "^1.9.4",
     "lucide-react": "^0.511.0",
     "motion": "^15.0.3",
