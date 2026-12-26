@@ -1162,7 +1162,7 @@ export function App() {
                       })
                     }
                     disabled={isConverting}
-                    placeholder="Carpeta temporal automática del sistema (/tmp)"
+                    placeholder="Automática (junto al archivo .nup de salida)"
                     className="flex-1 rounded-full bg-[#F4F4F3] px-4 py-2 text-xs text-[#141416] placeholder:text-[#9A9AA0]"
                   />
                   <motion.button
@@ -1238,7 +1238,7 @@ export function App() {
               className="rounded-2xl border border-[#9E1B24]/25 bg-[#FDF2F2] px-4 py-3.5 flex items-start gap-3 text-xs text-[#9E1B24]"
             >
               <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <div className="whitespace-pre-wrap break-words flex-1 font-medium">
+              <div className="whitespace-pre-wrap break-words flex-1 font-medium max-h-40 overflow-y-auto pr-1">
                 {error}
               </div>
             </motion.div>

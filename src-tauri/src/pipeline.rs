@@ -252,29 +252,44 @@ where
         total_files: None,
     });
 
-    // Determine temp working directory
+    // Determine temp working directory:
+    // Prefer user's custom temp_dir, otherwise place a hidden workdir right next to the output
+    // .nup file (avoids filling Linux tmpfs /tmp RAM disks when converting 10-30 GB games!).
     let temp_root = match req.temp_dir.as_deref().filter(|s| !s.trim().is_empty()) {
         Some(custom) => PathBuf::from(custom),
-        None => std::env::temp_dir(),
+        None => output_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(std::env::temp_dir),
     };
     let unique_id = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let work_dir = temp_root.join(format!("switch2nup_work_{unique_id}"));
+    let work_dir = temp_root.join(format!(".switch2nup_work_{unique_id}"));
     fs::create_dir_all(&work_dir)
         .map_err(|e| format!("No se pudo crear carpeta temporal en {}: {e}", work_dir.display()))?;
     let _temp_guard = TempDirGuard(work_dir.clone());
+    on_log(format!("Carpeta temporal de trabajo: {}", work_dir.display()));
 
-    // Quick disk space sanity check (need roughly 2x total input size for extraction + output)
+    // Disk space sanity check before starting heavy extraction
     let mut total_input_bytes = fs::metadata(&base_path).map(|m| m.len()).unwrap_or(0);
     for p in req.update_paths.iter().chain(req.dlc_paths.iter()) {
         total_input_bytes += fs::metadata(p).map(|m| m.len()).unwrap_or(0);
     }
     if let Ok(avail) = fs2::available_space(&work_dir) {
+        let recommended = total_input_bytes.saturating_mul(2);
         if avail < total_input_bytes {
+            return Err(format!(
+                "Espacio insuficiente en {} ({:.2} GiB libres, se necesitan al menos ~{:.2} GiB). Selecciona otra carpeta temporal o de salida con más espacio.",
+                work_dir.display(),
+                avail as f64 / (1024.0 * 1024.0 * 1024.0),
+                recommended as f64 / (1024.0 * 1024.0 * 1024.0),
+            ));
+        } else if avail < recommended {
             on_log(format!(
-                "Advertencia: espacio libre en temporales ({:.2} GiB) es menor que el tamaño de entrada ({:.2} GiB).",
+                "Advertencia: espacio libre en temporales ({:.2} GiB) ajustado para {:.2} GiB de entrada.",
                 avail as f64 / (1024.0 * 1024.0 * 1024.0),
                 total_input_bytes as f64 / (1024.0 * 1024.0 * 1024.0),
             ));
@@ -403,6 +418,11 @@ where
         metadata: base_meta,
     });
 
+    // Free raw base container files immediately if no updates need `--basenca`
+    if req.update_paths.is_empty() {
+        let _ = fs::remove_dir_all(&base_raw_dir);
+    }
+
     // =========================================================================
     // 2. UPDATES EXTRACTION (WITH --basenca FOR BKTR PATCHING)
     // =========================================================================
@@ -528,7 +548,13 @@ where
             root_dir: upd_pkg_dir,
             metadata: upd_meta,
         });
+
+        // Clean up raw update NCAs right away to minimize peak disk usage
+        let _ = fs::remove_dir_all(&upd_raw_dir);
     }
+
+    // All updates applied: base raw container is no longer needed
+    let _ = fs::remove_dir_all(&base_raw_dir);
 
     // =========================================================================
     // 3. DLC (ADDON) EXTRACTION
@@ -617,6 +643,9 @@ where
                 metadata: dlc_meta,
             });
         }
+
+        // Clean up raw DLC NCAs immediately after extraction
+        let _ = fs::remove_dir_all(&dlc_raw_dir);
     }
 
     // =========================================================================

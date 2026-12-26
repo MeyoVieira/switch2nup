@@ -74,7 +74,9 @@ curl -fsSL "$URL" -o "$TMP_DIR/nstool.zip"
 if command -v unzip >/dev/null 2>&1; then
   unzip -q "$TMP_DIR/nstool.zip" -d "$TMP_DIR/extracted"
 else
-  powershell.exe -NoProfile -Command "Expand-Archive -Path '$TMP_DIR/nstool.zip' -DestinationPath '$TMP_DIR/extracted' -Force"
+  WIN_ZIP="$(cygpath -w "$TMP_DIR/nstool.zip")"
+  WIN_DEST="$(cygpath -w "$TMP_DIR/extracted")"
+  powershell.exe -NoProfile -Command "Expand-Archive -Path '$WIN_ZIP' -DestinationPath '$WIN_DEST' -Force"
 fi
 
 FOUND="$(find "$TMP_DIR/extracted" -type f -name "$BIN_NAME" | head -n 1)"

@@ -179,15 +179,33 @@ impl NstoolRunner {
 
         let combined_out = out_lines.join("\n");
         if !status.success() {
-            let err_msg = if err_lines.is_empty() {
-                combined_out
+            let err_summary = if !err_lines.is_empty() {
+                err_lines
+                    .iter()
+                    .rev()
+                    .take(12)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>()
+                    .join("\n")
             } else {
-                err_lines.join("\n")
+                out_lines
+                    .iter()
+                    .rev()
+                    .take(12)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>()
+                    .join("\n")
             };
             return Err(format!(
-                "nstool falló (código {:?}): {}",
+                "nstool falló (código {:?}):\n{}",
                 status.code(),
-                err_msg.trim()
+                err_summary.trim()
             ));
         }
 
@@ -346,11 +364,13 @@ impl NstoolRunner {
                 args.push(base.to_string_lossy().into_owned());
             }
             if let Some(p0) = part0_dir {
-                args.push("--part0".into());
+                args.push("-x".into());
+                args.push("/0".into());
                 args.push(p0.to_string_lossy().into_owned());
             }
             if let Some(p1) = part1_dir {
-                args.push("--part1".into());
+                args.push("-x".into());
+                args.push("/1".into());
                 args.push(p1.to_string_lossy().into_owned());
             }
             args.push(nca_path.to_string_lossy().into_owned());
